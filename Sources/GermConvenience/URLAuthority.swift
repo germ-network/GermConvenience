@@ -10,8 +10,15 @@ import Foundation
 /// The host and non-default port of a URL (RFC 3986 §3.2, without user info),
 /// normalized so that equivalent spellings compare equal. Its `description` is
 /// the RFC 9421 `@authority` value.
+///
+/// Every scheme's host is parsed as WHATWG parses a special scheme's: lowercased,
+/// punycoded, and an IPv4-looking host validated and canonicalized. WHATWG
+/// treats a non-special scheme's host as opaque and accepts `foo://foo.123`,
+/// which throws here.
 public struct URLAuthority: Hashable, Sendable, CustomStringConvertible {
 	/// Lowercased, with an IPv6 literal in bracketed RFC 5952 form (`[::1]`).
+	/// An IPv4-mapped address keeps its dotted tail (`[::ffff:127.0.0.1]`) where
+	/// WHATWG serializes `[::ffff:7f00:1]`.
 	public let host: String
 	/// `nil` when the URL has no port or uses its scheme's default.
 	public let port: Int?
@@ -21,6 +28,8 @@ public struct URLAuthority: Hashable, Sendable, CustomStringConvertible {
 		case invalidHost(String)
 		case invalidIPv4Host(String)
 		case invalidIPv6Host(String)
+		/// A port outside 0...65535. `Int.max` stands for a port too large for
+		/// `Int`, so its description prints that value, not the URL's digits.
 		case invalidPort(Int)
 
 		/// Hosts are quoted and escaped, since an invalid one may hold control
@@ -40,7 +49,13 @@ public struct URLAuthority: Hashable, Sendable, CustomStringConvertible {
 	}
 
 	public init(of url: URL) throws(Errors) {
-		let host = try url.host.unwrap(or: Errors.missingHost).lowercased()
+		guard let decodedHost = url.host else {
+			if let encoded = url.host(percentEncoded: true), !encoded.isEmpty {
+				throw Errors.invalidHost(encoded.lowercased())
+			}
+			throw Errors.missingHost
+		}
+		let host = decodedHost.lowercased()
 		// `http://:80/` parses with an empty host rather than a nil one.
 		guard !host.isEmpty else {
 			throw Errors.missingHost
@@ -48,8 +63,8 @@ public struct URLAuthority: Hashable, Sendable, CustomStringConvertible {
 
 		// `URL.host` strips an IP literal's brackets (and decodes `%3A` to `:`),
 		// so only the raw host tells `[::1]` apart from `ex%3Aample.com`.
-		let rawHost = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-			.percentEncodedHost
+		let components = URLComponents(url: url, resolvingAgainstBaseURL: true)
+		let rawHost = components?.percentEncodedHost
 
 		// IPvFuture (`[v1.fe]`) fails IPv6 parsing here.
 		self.host =
@@ -61,6 +76,11 @@ public struct URLAuthority: Hashable, Sendable, CustomStringConvertible {
 				throw Errors.invalidPort(port)
 			}
 			self.port = port == Self.defaultPort(for: url.scheme) ? nil : port
+		} else if let components, let string = components.string,
+			let range = components.rangeOfPort, !string[range].isEmpty
+		{
+			// `URL.port` is nil for a port too large for `Int`.
+			throw Errors.invalidPort(.max)
 		} else {
 			self.port = nil
 		}

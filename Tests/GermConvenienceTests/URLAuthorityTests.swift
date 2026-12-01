@@ -66,6 +66,38 @@ struct TestURLAuthority {
 		}
 	}
 
+	// `URL.port` is nil for a port too large for `Int`, which must not read as
+	// "no port".
+	@Test(
+		"Ports too large for Int are rejected",
+		arguments: [
+			URL(string: "http://example.com:99999999999999999999/"),
+			// 2^63, the first port `URL.port` can't hold.
+			URL(string: "http://example.com:9223372036854775808/"),
+			URL(string: "http://[::1]:99999999999999999999/"),
+			URL(
+				string: "b",
+				relativeTo: URL(
+					string: "http://example.com:99999999999999999999/a/")),
+		])
+	func testPortOverflowingInt(url: URL?) throws {
+		let url = try #require(url)
+		#expect(throws: URLAuthority.Errors.invalidPort(.max)) {
+			try URLAuthority(of: url)
+		}
+	}
+
+	@Test(
+		"An empty port is no port",
+		arguments: [
+			("http://example.com:/", "example.com"),
+			("http://[::1]:/", "[::1]"),
+		])
+	func testEmptyPort(input: String, expected: String) throws {
+		let authority = try URLAuthority(of: #require(URL(string: input)))
+		#expect(authority.description == expected)
+	}
+
 	@Test(
 		"Authority throws when there is no host",
 		arguments: [
@@ -95,6 +127,21 @@ struct TestURLAuthority {
 	func testInvalidHost(input: String, decodedHost: String) throws {
 		let url = try #require(URL(string: input))
 		#expect(throws: URLAuthority.Errors.invalidHost(decodedHost)) {
+			try URLAuthority(of: url)
+		}
+	}
+
+	// `URL.host` is nil when the decoded host isn't valid UTF-8, so the error
+	// carries the percent-encoded host.
+	@Test(
+		"Hosts that don't decode to UTF-8 are rejected",
+		arguments: [
+			("http://ex%FFample.com/", "ex%ffample.com"),
+			("http://ex%C3ample.com/", "ex%c3ample.com"),
+		])
+	func testNonUTF8Host(input: String, encodedHost: String) throws {
+		let url = try #require(URL(string: input))
+		#expect(throws: URLAuthority.Errors.invalidHost(encodedHost)) {
 			try URLAuthority(of: url)
 		}
 	}
@@ -139,6 +186,26 @@ struct TestURLAuthority {
 		#expect(authority.description == expected)
 	}
 
+	@Test(
+		"Relative URLs take their authority from the base",
+		arguments: [
+			("b", "http://[::1]:8080/a/", "[::1]:8080"),
+			("b", "http://[0:0::1]:80/a/", "[::1]"),
+			("b", "https://Example.COM:8443/a/", "example.com:8443"),
+			("//[::2]:9/x", "http://[::1]:8080/a/", "[::2]:9"),
+		])
+	func testRelativeURL(relative: String, base: String, expected: String) throws {
+		let url = try #require(URL(string: relative, relativeTo: URL(string: base)))
+		#expect(try URLAuthority(of: url).description == expected)
+	}
+
+	// The resolved string reads `http://x`, but `URL` itself finds no host.
+	@Test("A relative URL with no authority on either side has no host")
+	func testRelativeURLWithoutHost() throws {
+		let url = try #require(URL(string: "..//x", relativeTo: URL(string: "http:/a/b")))
+		#expect(throws: URLAuthority.Errors.missingHost) { try URLAuthority(of: url) }
+	}
+
 	// Zone IDs are rejected per WHATWG; IPvFuture literals would otherwise
 	// collide with the DNS name `v1.fe` once their brackets are stripped.
 	@Test(
@@ -151,6 +218,27 @@ struct TestURLAuthority {
 	func testInvalidIPLiteral(input: String, literal: String) throws {
 		let url = try #require(URL(string: input))
 		#expect(throws: URLAuthority.Errors.invalidIPv6Host(literal)) {
+			try URLAuthority(of: url)
+		}
+	}
+
+	// WHATWG treats these as opaque hosts; URLAuthority parses every scheme's
+	// host like a special scheme's.
+	@Test(
+		"Non-special schemes get special-scheme host parsing",
+		arguments: [
+			("foo://0x7f.1/", "127.0.0.1"),
+			("foo://Example.COM/", "example.com"),
+		])
+	func testNonSpecialScheme(input: String, expected: String) throws {
+		let authority = try URLAuthority(of: #require(URL(string: input)))
+		#expect(authority.description == expected)
+	}
+
+	@Test("Non-special schemes reject malformed IPv4 hosts")
+	func testNonSpecialSchemeMalformedIPv4() throws {
+		let url = try #require(URL(string: "foo://foo.123/"))
+		#expect(throws: URLAuthority.Errors.invalidIPv4Host("foo.123")) {
 			try URLAuthority(of: url)
 		}
 	}
