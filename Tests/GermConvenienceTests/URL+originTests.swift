@@ -39,6 +39,13 @@ struct TestURLOrigin {
 		#expect(try url.origin == expected)
 	}
 
+	@Test("A relative URL's origin is its base's")
+	func testRelativeURL() throws {
+		let url = try #require(
+			URL(string: "b", relativeTo: URL(string: "HTTP://[::1]:8080/a/")))
+		#expect(try url.origin == "http://[::1]:8080")
+	}
+
 	@Test(
 		"Origin throws when there is no scheme",
 		arguments: [
