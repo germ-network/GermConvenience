@@ -1,5 +1,59 @@
 # @germ-network/germ-convenience
 
+## 0.16.0
+
+### Minor Changes
+
+- [#71](https://github.com/germ-network/GermConvenience/pull/71) [`227c506`](https://github.com/germ-network/GermConvenience/commit/227c506b30bdd80408e366c44e18eb35eb161da1) Thanks [@ThisIsMissEm](https://github.com/ThisIsMissEm)! - Add `always(_:)` alongside `enqueue(_:)` on `MockHTTPFetcher`'s `on(_:method:)` registrations, which answers every request for a url and method with the same response once any enqueued responses are used up. The most specific registration wins: a request takes its exact method's enqueued responses, then that method's `always`, and only then anything registered for `.any`. `allRequested` ignores `always` responses, since they are never used up.
+
+  Both can be combined in one chain, e.g. to answer the first token request with a DPoP nonce challenge and every later one with a token:
+
+  ```swift
+  let fetcher = await MockHTTPFetcher()
+  	// token requests:
+  	.on(tokenURL, method: .post)
+  	.enqueue(.success(.status(.badRequest)))
+  	.on(tokenURL, method: .post)
+  	.always(.success(.ok(token)))
+  	// jwks requests
+  	.on(jwksURL, method: .get)
+  	.always(.success(.ok(jwks)))
+  ```
+
+- [#71](https://github.com/germ-network/GermConvenience/pull/71) [`b663b8b`](https://github.com/germ-network/GermConvenience/commit/b663b8b6c10f667f23e8683596fe4d5f7e0b3019) Thanks [@ThisIsMissEm](https://github.com/ThisIsMissEm)! - `MockHTTPFetcher.init(_:)` takes initial stubs, built the same way as live registrations with `.on(…).enqueue(…)` / `.always(…)`, so mocks can register default responses without an async context. Registrations made later through `on(…)` queue after them, and a later `always` replaces one given here. `MockHTTPFetcher()` still works and starts empty.
+
+  ```swift
+  let fetcher = MockHTTPFetcher([
+  	.on(metadataURL, method: .get).always(.success(.ok(metadata))),
+  	.on(parURL, method: .post).enqueue(.success(.ok(parBody))),
+  ])
+  ```
+
+- [#70](https://github.com/germ-network/GermConvenience/pull/70) [`fc29ae3`](https://github.com/germ-network/GermConvenience/commit/fc29ae3fd5c76a5cff78aff12774e16585f9aba9) Thanks [@ThisIsMissEm](https://github.com/ThisIsMissEm)! - Breaking: the minimum platforms are now iOS 18 and macOS 15 (were iOS 15 and macOS 12), matching the packages that consume GermConvenience.
+
+- [#70](https://github.com/germ-network/GermConvenience/pull/70) [`45430a9`](https://github.com/germ-network/GermConvenience/commit/45430a920e486b4500011c84457a1d20ddad2b21) Thanks [@ThisIsMissEm](https://github.com/ThisIsMissEm)! - Add `URLAuthority`, a normalized, comparable URL authority
+
+  `URLAuthority(of:)` produces a `Hashable` host and port, whose `description` is the authority string (`example.com`, `example.com:8443`, `[::1]:8080`):
+
+  - The host is lowercased, and internationalized hosts are converted to punycode.
+  - Hosts that contain, or percent-decode to, a WHATWG forbidden domain code point (control characters, space, `#%/:<>?@[\]^|`) are rejected.
+  - IPv6 literals are bracketed and serialized in RFC 5952 canonical form (`[0:0::1]` becomes `[::1]`); zone IDs and IPvFuture literals are rejected.
+  - Hosts ending in a number are parsed as IPv4 per the WHATWG URL Standard and serialized as a dotted quad (`0x7f.1` becomes `127.0.0.1`); malformed ones are rejected.
+  - The scheme's default port (80 for `http`/`ws`, 443 for `https`/`wss`) is omitted, and ports outside 0-65535 are rejected.
+  - Failures throw `URLAuthority.Errors`.
+
+  Used for the RFC 9421 `@authority` component, and for `URL.origin`.
+
+- [#70](https://github.com/germ-network/GermConvenience/pull/70) [`45430a9`](https://github.com/germ-network/GermConvenience/commit/45430a920e486b4500011c84457a1d20ddad2b21) Thanks [@ThisIsMissEm](https://github.com/ThisIsMissEm)! - Add `URL.origin`
+
+  The origin is the lowercased scheme plus the `URLAuthority`, e.g. `https://example.com:8443`, so equivalent spellings of a URL produce the same origin. Compared with the oauth4swift version, IPv6 hosts now keep their brackets, mixed-case schemes drop their default port, and `ws`/`wss` default ports are omitted. It throws `URLError(.unsupportedURL)` when the URL has no scheme, and rethrows `URLAuthority.Errors`.
+
+  Moved to GermConvenience from oauth4swift, where it was used for DPoP `htu` and nonce-cache keys.
+
+### Patch Changes
+
+- [#73](https://github.com/germ-network/GermConvenience/pull/73) [`66c27cb`](https://github.com/germ-network/GermConvenience/commit/66c27cb03db51c4e7b802945fa17150baf9ae8df) Thanks [@germ-mark](https://github.com/germ-mark)! - Refine `URLAuthority` and `URL.origin`: a relative URL takes its authority from its base, including an IPv6 one; a port too large for `Int` throws `invalidPort(Int.max)` instead of being dropped; and a host that doesn't decode to UTF-8 throws `invalidHost` instead of `missingHost`.
+
 ## 0.15.0
 
 ### Minor Changes
