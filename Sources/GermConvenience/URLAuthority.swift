@@ -50,7 +50,7 @@ public struct URLAuthority: Hashable, Sendable, CustomStringConvertible {
 
 	public init(of url: URL) throws(Errors) {
 		guard let decodedHost = url.host else {
-			if let encoded = url.host(percentEncoded: true), !encoded.isEmpty {
+			if let encoded = url.host(percentEncoded: true) {
 				throw Errors.invalidHost(encoded.lowercased())
 			}
 			throw Errors.missingHost
