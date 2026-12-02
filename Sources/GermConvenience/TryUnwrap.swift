@@ -11,6 +11,18 @@ enum UnwrapError: Error, Equatable {
 	case missing(String)
 }
 
+extension UnwrapError: CustomStringConvertible {
+	var description: String {
+		""
+	}
+}
+
+extension UnwrapError: LocalizedError {
+	var errorDescription: String? {
+		nil
+	}
+}
+
 extension Optional {
 	/// The wrapped value, or a `UnwrapError.missing` error when `nil`.
 	public var unwrapped: Wrapped {
