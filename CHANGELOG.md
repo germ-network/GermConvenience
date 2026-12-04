@@ -1,5 +1,11 @@
 # @germ-network/germ-convenience
 
+## 0.16.1
+
+### Patch Changes
+
+- [#75](https://github.com/germ-network/GermConvenience/pull/75) [`d7d9436`](https://github.com/germ-network/GermConvenience/commit/d7d9436f3b2ca0147b5cf164b728154a0831d6bb) Thanks [@germ-mark-llm](https://github.com/germ-mark-llm)! - Conform `UnwrapError` to `CustomStringConvertible` and `LocalizedError` so `Optional.unwrapped` reports `"Missing value of type <TypeName>"` in logs and error descriptions instead of `"error 0"`.
+
 ## 0.16.0
 
 ### Minor Changes
