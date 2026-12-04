@@ -11,6 +11,21 @@ enum UnwrapError: Error, Equatable {
 	case missing(String)
 }
 
+extension UnwrapError: CustomStringConvertible {
+	var description: String {
+		switch self {
+		case .missing(let typeName):
+			"Missing value of type \(typeName)"
+		}
+	}
+}
+
+extension UnwrapError: LocalizedError {
+	var errorDescription: String? {
+		description
+	}
+}
+
 extension Optional {
 	/// The wrapped value, or a `UnwrapError.missing` error when `nil`.
 	public var unwrapped: Wrapped {
